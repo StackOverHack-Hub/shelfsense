@@ -41,9 +41,9 @@ A step looks like:
 Speech-to-text keeps revising its latest words ("four" becomes "fourteen hundred"). `/transcript` takes the whole running transcript each time:
 - The last word of an interim transcript is not read until it settles (or `final: true`).
 - If an earlier word changed, the session re-reads the request from the start. That costs microseconds, and searches are cached per session, so it doesn't search again.
-- A product already shown is not silently withdrawn.
+- A prior commit remains in the session history. Final validation can replace or reject it. If no product meets the full request, `final` is null and the page clears the active product.
 
-Speech has no punctuation, so sessions default to the `auto` commit mode, which uses the stricter speech rules until punctuation appears (see [agent/README.md](../agent/README.md)).
+Sessions default to the conservative `auto` mode. It requires two consecutive settled filler words after a unique match. The `speech` mode requires three. Punctuation and completed budget amounts do not cause an immediate commit (see [agent/README.md](../agent/README.md)).
 
 ## Production settings
 

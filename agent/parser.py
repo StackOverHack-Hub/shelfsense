@@ -44,9 +44,10 @@ FOR_SETTLES = __import__("os").environ.get("AGENT_FOR_SETTLES", "1") != "0"
 # is still part of stating the value, not a sign that the request is winding down.
 VALUE_TAILS = {"brand", "size", "colour", "color", "coloured", "colored", "shade", "tone", "wala", "wali", "wale",
                "ka", "ki", "ke", "number", "waist", "uk", "rang", "rupees", "rs", "only"}
+MONEY_LEADS = {"under", "below", "within", "budget", "max", "maximum", "upto", "cheaper", "around", "about"}
 
 _PUNCT = re.compile(r"^[\"'(\[]+|[\"')\].,!?;:…]+$")
-_DIGITS = re.compile(r"^(?:₹|rs\.?)?(\d[\d,]*(?:\.\d+)?)(k)?$")
+_DIGITS = re.compile(r"^(?:₹|rs\.?)?(-?\d[\d,]*(?:\.\d+)?)(k)?$")
 
 
 @dataclass
@@ -66,6 +67,7 @@ class Parse:
     unknown: list = field(default_factory=list)      # content words the parser did not understand
     open_correction: bool = False                    # a correction word came after the last value
     guessed: list = field(default_factory=list)      # words read only after repairing them
+    inferred: set = field(default_factory=set)      # generic category preferences, not explicit filters
     last_kind: str = ""                              # "value", "cue" or "filler": what the last word was
     n: int = 0
 
@@ -84,6 +86,8 @@ def _word_parts(w):
     for part in w.replace("/", " ").split():
         stop = bool(re.search(r"[,.!?;:…]$", part)) and not re.fullmatch(r"rs\.", part.lower())
         raw = _PUNCT.sub("", part) if not re.fullmatch(r"rs\.", part.lower()) else part
+        if part.endswith(":") and raw.lower() in SIZE_CUES | BUDGET_CUES | {"brand", "colour", "color"}:
+            stop = False       # "size: 99" introduces a value; it is not a sentence boundary
         if raw and not re.search(r"[\w₹]", raw):      # a bare dash or ellipsis: a clause break
             raw, stop = "", True
         parts.append((raw, stop) if raw else None)
@@ -203,6 +207,8 @@ def normalise(toks, v):
         if t.low in ("do", "ek") and nxt in MULTIPLIERS:          # "do hazaar" = 2,000, "ek hazaar" = 1,000
             num = "two" if t.low == "do" else "one"
             out.append(Token(num, num, t.stop))
+        # Every component of an exact catalogue phrase is in v.known. Preserve those words
+        # before typo repair, including compounds such as "skate shoes" and "tank tops".
         elif t.low in v.known or _digit_value(t.low) is not None or t.raw in v.letter_sizes:
             out.append(t)
         else:
@@ -218,13 +224,15 @@ def _digit_value(low):
     return v * 1000 if m.group(2) else v
 
 
-def parse_number(toks, i):
+def parse_number(toks, i, size_hint=False):
     """Read a number starting at toks[i]. Returns (value, tokens used, had_money_words) or None."""
     total, cur, half, used, money, any_num = 0.0, 0.0, False, 0, False, False
     j = i
     while j < len(toks):
         t = toks[j].low
         if t in CURRENCY:
+            if any_num and size_hint:
+                break          # "UK 10 INR 3000": currency starts the budget after the size
             money = True
         elif (dv := _digit_value(t)) is not None:
             if any_num:
@@ -317,14 +325,30 @@ def parse(words, final=False, vocab=None):
             i += 1
             continue
         # 3. numbers: budgets and number sizes
-        num = parse_number(toks, i)
+        prev = toks[i - 1].low if i else ""
+        start_value = _digit_value(tok.low)
+        if start_value is None:
+            start_value = UNITS.get(tok.low, HINDI_UNITS.get(tok.low))
+        bare_size = start_value is not None and str(start_value).removesuffix(".0") in v.number_sizes
+        size_hint = prev in SIZE_CUES or (bare_size and prev not in MONEY_LEADS | {"than", "over", "most", "to"})
+        num = parse_number(toks, i, size_hint=size_hint)
         if num:
             value, used, money = num
             end = i + used
             prev = toks[i - 1].low if i else ""
             nxt = toks[end].low if end < len(toks) else ""
-            size_cued = prev in SIZE_CUES or nxt in SIZE_POST_CUES
+            budget_cued = (not i or not toks[i - 1].stop) and (prev in MONEY_LEADS or prev in {"than", "over", "most"} or \
+                (prev == "to" and i >= 2 and toks[i - 2].low == "up") or \
+                (prev in {"of", "is"} and any(t.low in {"budget", "max", "maximum"} for t in toks[max(0, i - 3):i])))
+            # A postposed cue belongs to the preceding size ("6 number 6000 tak"). A clause
+            # boundary also separates cues: "size. one more thing" does not request size 1.
+            last_size = p.set_at.get(v.size, -100)
+            prior_size_tail = 1 < i - last_size <= 4 and all(
+                t.low in SIZE_POST_CUES | {"inch", "inches"} for t in toks[last_size + 1:i])
             sv = str(int(value)) if value == int(value) else None
+            size_cued = (prev in SIZE_CUES and not toks[i - 1].stop and not prior_size_tail and not money) or \
+                (sv in v.number_sizes and nxt in SIZE_POST_CUES and not toks[end - 1].stop
+                 and prev not in MONEY_LEADS and not money)
             # word numbers can keep growing ("one thousand" ... "five hundred"); digits cannot.
             # A number that may still grow is not used yet: "below one thousand" is not a budget
             # of 1,000 if "five hundred" follows.
@@ -335,12 +359,15 @@ def parse(words, final=False, vocab=None):
             if not final and end == len(toks) and used == 1 and (tok.low,) in v.phrase_starts and not tok.stop:
                 last_end_open = True       # "128" may be the start of "128 gb" ("one thousand," may not)
             if not last_end_open:
-                if (value >= 100 or money) and not size_cued:
-                    put("max_price", int(round(value)), end - 1)
+                if (value >= 100 or money or budget_cued) and not size_cued:
+                    put("max_price", int(value) if value.is_integer() else value, end - 1)
+                elif size_cued and sv is not None:
+                    if v.size:
+                        put(v.size, sv, end - 1)
                 elif sv in v.number_sizes:
                     put(v.size, sv, end - 1)
                 elif value >= 100:
-                    put("max_price", int(round(value)), end - 1)
+                    put("max_price", int(value) if value.is_integer() else value, end - 1)
                 last_value_at = end - 1
             kinds += ["value"] * used
             i = end
@@ -378,6 +405,7 @@ def parse(words, final=False, vocab=None):
             guess = "jeans" if ctx & {"denim", "jean"} else "track pants"
         p.filters[v.category] = guess
         p.guessed.append(guess)
+        p.inferred.add(v.category)
 
     if toks:
         last = toks[-1]

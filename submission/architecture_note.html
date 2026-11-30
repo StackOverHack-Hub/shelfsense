@@ -30,8 +30,7 @@ b { font-weight: 650; }
 </head>
 <body>
 <h1>Shelf<span>Sense</span>: architecture note</h1>
-<p class="sub">AgentX Challenge 1, Anticipatory Commerce · finds the product before the shopper finishes the sentence · github.com/YASHCHAUDHARI007/shelfsense</p>
-
+<p class="sub">AgentX Challenge 1 · Anticipatory Commerce · github.com/YASHCHAUDHARI007/shelfsense</p>
 <div class="diagram">
 <svg viewBox="0 0 760 150" width="100%" role="img" aria-label="Per-word pipeline from words to commit or wait, with Rezolve Labs fallback at the end">
   <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5d5c57"/></marker></defs>
@@ -58,9 +57,9 @@ b { font-weight: 650; }
     <rect x="448" y="10" width="160" height="80" rx="6" fill="#fff" stroke="#1f6f5c" stroke-width="1.4"/>
     <text x="528" y="28" text-anchor="middle" font-weight="700">3 Commit policy</text>
     <text x="528" y="44" text-anchor="middle" font-size="9">exactly one fits, and</text>
-    <text x="528" y="56" text-anchor="middle" font-size="9">no correction can still come?</text>
+    <text x="528" y="56" text-anchor="middle" font-size="9">two settled filler words</text>
     <text x="528" y="68" text-anchor="middle" font-size="9">clause end · cues · unknown</text>
-    <text x="528" y="80" text-anchor="middle" font-size="9">words · text vs speech</text>
+    <text x="528" y="80" text-anchor="middle" font-size="9">speech mode waits longer</text>
 
     <rect x="630" y="10" width="124" height="34" rx="6" fill="#e6f2ee" stroke="#1f6f5c"/>
     <text x="692" y="31" text-anchor="middle" font-weight="700" fill="#1f6f5c">commit product</text>
@@ -80,70 +79,38 @@ b { font-weight: 650; }
 
     <rect x="278" y="106" width="330" height="38" rx="6" fill="#e6f2ee" stroke="#1f6f5c"/>
     <text x="443" y="122" text-anchor="middle" font-weight="700" font-size="9.5" fill="#1f6f5c">finish(): final reading → Rezolve Labs semantic search</text>
-    <text x="443" y="135" text-anchor="middle" font-size="8.6">only if no unique local match (unknown product word, guessed category)</text>
+    <text x="443" y="135" text-anchor="middle" font-size="8.6">unresolved meaning only; accept products that meet all hard filters</text>
     <text x="692" y="122" text-anchor="middle" font-size="9" fill="#5d5c57">end of request</text>
     <path d="M630 125 H610" stroke="#5d5c57" marker-end="url(#a)"/>
   </g>
 </svg>
 </div>
-
-<div class="cols">
-<div>
-<h2>Why it does not commit wrong</h2>
-<p><b>Key invariant.</b> Once exactly one product fits everything said, a <i>new</i> constraint can only confirm it; only a <i>correction</i> can change it. So the per-word decision is not "how confident am I in this product?" but "could a correction still come?". A wrong commit costs 1.0, more than the best possible gain from a request, so the policy only commits when that risk is near zero.</p>
-<ul>
-<li><b>Commit at once</b> if a correction already happened (dev requests correct themselves at most once), or a budget number made the match unique mid-sentence (150 of 150 right).</li>
-<li><b>Otherwise wait one word</b> that is filler or an unpunctuated value. Words ending in "." or "," never count: corrections open a new clause ("size 8, | I mean 7").</li>
-<li><b>Never</b> while a correction cue awaits its value ("no, change that to"), the prefix ends mid-thought ("under", "one thousand"), or a word was unknown or only guessed.</li>
-<li><b>Speech-aware (<code>auto</code>, default).</b> Raw speech-to-text has no punctuation, so a correction can follow a complete request directly. Until a request shows punctuation, only filler counts and nothing commits at once. On speech-style input this cut wrong commits from 19 to 1, for 0.4 points on punctuated dev.</li>
-</ul>
-
-<h2>Parser</h2>
-<p>Re-parses the whole prefix every word (microseconds), so corrections need no special state: the last mention of a slot wins. Longest-phrase match over the profile's phrase table; numbers ≥100 are budgets, real sizes are sizes; word numbers stay open while they can still grow ("two thousand … five hundred"). Repairs typos (Damerau-Levenshtein, one reading only), glued sizes ("UK9"), "-ish" colours and Hinglish numbers ("do hazaar", "dhai hazaar tak").</p>
-
-<h2>Any catalogue</h2>
-<p><code>catalogue.py</code> detects the id, price, title and filter columns and their roles from a shop's CSV, and builds every phrase for every value: English/Hinglish packs, automatic variants ("128GB"/"128 gigs", "t-shirt"/"tshirt", plurals), and the shop's own synonyms. Each shop gets its own <code>Vocab</code>, so one process serves many shops.</p>
-
-<h2>How we tested</h2>
-<ul>
-<li><b>Stress set:</b> generated dev-format requests with wording the parser was not written for ("nevy", "UK9", "smol", new correction phrases).</li>
-<li><b>Holdout:</b> separate phrases and seed; used once to find two safety fixes, so slightly optimistic.</li>
-<li><b>Speech-style:</b> sets re-run with punctuation stripped. The electronics shop (different columns, unit values) exposed the punctuation risk that led to <code>auto</code>.</li>
-<li>Every wrong commit read by hand; fixes kept only if no set got worse.</li>
-</ul>
-</div>
-
-<div>
-<h2>Results</h2>
-<table>
-<tr><th>Set (requests)</th><th>Score</th><th>Accuracy</th><th>Wrong</th><th>Searches</th></tr>
-<tr><td>Kit baseline, dev (300)</td><td class="n">20.0</td><td class="n">0.527</td><td class="n">0</td><td class="n">1.53</td></tr>
-<tr><td><b>ShelfSense, dev (300)</b></td><td class="n"><b>44.3</b></td><td class="n"><b>1.000</b></td><td class="n"><b>0</b></td><td class="n">1.04</td></tr>
-<tr><td>Stress, unseen phrasings (600)</td><td class="n">42.6</td><td class="n">1.000</td><td class="n">0</td><td class="n">1.03</td></tr>
-<tr><td>Holdout, fresh seed (600)</td><td class="n">42.0</td><td class="n">1.000</td><td class="n">1</td><td class="n">1.03</td></tr>
-<tr><td>Dev without punctuation (300)</td><td class="n">43.5</td><td class="n">1.000</td><td class="n">0</td><td class="n">1.04</td></tr>
-<tr><td>Electronics catalogue (300)</td><td class="n">42.0</td><td class="n">1.000</td><td class="n">1</td><td class="n">1.06</td></tr>
-</table>
-<p>Dev: earliness 7.4% of the request (best possible 16.3%); filters at the last word 1.00 for category, colour, size, brand and budget. Earlier "instant" commits score 45.2 but make 3 wrong commits, so they are off by default.</p>
-
-<h2>Latency, cost, scale</h2>
-<ul>
-<li>0.03 ms per word (p95 0.15 ms); 0.37 ms CPU per request including search; about 2,700 requests/s per core. No language-model calls at run time.</li>
-<li>1.04 searches per request: one fetch of category + colour, then local narrowing. Re-reading a revised speech transcript reuses cached searches.</li>
-<li>Service: Python standard library HTTP API, with sessions, <code>/words</code> and <code>/transcript</code> (interim words held until they settle, revised words re-read), API keys, rate limits, Prometheus <code>/metrics</code>, an OpenAPI contract, a decision log, a Docker image, and 49 automated tests in CI with a score gate.</li>
-<li>Front end: Next.js (React, TypeScript), exported to static files and served by the same Python process, so production needs no Node.js.</li>
-</ul>
-
-<div class="box rz">
-<h2 style="margin-top:0">Rezolve Labs capabilities used</h2>
-<ul>
-<li><b>Managed knowledge retrieval:</b> the catalogue CSV is uploaded once as a knowledge-base document (<code>tools/rezolve_setup.py</code>).</li>
-<li><b>Semantic product search</b> (<code>/product-discovery/search</code>, with filters and <code>price_lte</code>): the fallback in <code>finish()</code> when the parser cannot pin one product (unknown product words, guessed categories). It is sent only the filters the agent is sure of, prefers results that agree with the local reading, and every call is counted as a search. Clean requests never call it: 0 of 300 dev requests.</li>
-<li><b>Status:</b> client, setup and fallback are built and tested with a local stand-in; live calls need the team's Rezolve Labs API key. Without a key, or on any API error, the agent runs offline unchanged.</li>
-<li><b>Next:</b> Rezolve live transcription for the voice demo, and semantic search as the main retrieval for catalogues too large to narrow locally.</li>
-</ul>
-</div>
-</div>
-</div>
-</body>
-</html>
+<div class="cols"><div>
+<h2>Search and commit</h2>
+<p>The parser reads each new word with the preceding words. It extracts category, colour, size, brand and budget. A later value replaces an earlier value. Unknown words and incomplete phrases remain visible to the decision rule.</p>
+<p>A counted search starts when category and colour are known. Results are cached. Later filters narrow this pool. A full 200-result page cannot establish uniqueness. In that case, the agent waits and makes a counted final search with all hard filters.</p>
+<p>The default commit gate requires a unique match and two consecutive settled filler words. New values, cues, unknown words and clause breaks reset that wait. Speech mode requires three filler words. A completed budget, greeting punctuation or a previous correction never causes an immediate commit.</p>
+<p>The confidence field is a binary readiness gate. It is not a calibrated probability. An arbitrary later correction can still invalidate an early choice. Zero wrong commits means zero observed on the reported local tests.</p>
+<h2>Final validation</h2>
+<p>At the end, the agent parses the complete request. It keeps every explicit filter. No product within the stated budget means no match. It does not remove size, brand or colour to force an answer. The API returns a null final product, and both demo pages clear an invalid prior recommendation.</p>
+<h2>Language and catalogues</h2>
+<p>Profiles detect CSV columns and build vocabulary from catalogue values, language packs and optional shop synonyms. The parser supports Hinglish numbers, word budgets, decimal amounts, size cues and corrections. Expanded shopping aliases include plimsolls, tank tops, tunic and shacket. Exact compounds take precedence over typo repair.</p>
+<p>A category inferred from a generic word remains a preference. If a truly unknown product term leaves several candidates, the local agent returns no match. A budget-based ranking rule alone cannot resolve its meaning.</p>
+</div><div>
+<h2>Local regression results</h2>
+<table><tr><th>Dataset</th><th>Requests</th><th>Accuracy</th><th>Wrong</th><th>Score</th></tr>
+<tr><td>Kit baseline, dev</td><td>300</td><td>0.527</td><td>0</td><td>20.0</td></tr>
+<tr><td>ShelfSense, dev</td><td>300</td><td>1.000</td><td>0</td><td>40.9</td></tr>
+<tr><td>Stress</td><td>600</td><td>1.000</td><td>0</td><td>40.7</td></tr>
+<tr><td>Holdout regression</td><td>600</td><td>1.000</td><td>0</td><td>40.4</td></tr>
+<tr><td>Vocabulary regression</td><td>300</td><td>1.000</td><td>0</td><td>40.7</td></tr>
+<tr><td>Electronics</td><td>300</td><td>1.000</td><td>0</td><td>40.8</td></tr></table>
+<p>Dev earliness is 1.7%; searches per request are 1.04. The previous score was 44.3 with 7.4% earliness. The stricter policy gives up earliness to remove measured premature commits on holdout and electronics.</p>
+<p>These sets have informed development. The former unseen-word set now checks vocabulary regression. Results do not establish hidden-test performance. Saved outputs and the complete mode/mock matrix are in <code>submission/</code>.</p>
+<h2>Service and verification</h2>
+<p>The Python standard-library service supplies word and transcript APIs, sessions, API keys, rate limits, request ids, metrics and OpenAPI. Next.js exports static files served by the same process. Docker packages both. There are 67 Python tests and two frontend regression tests. The score gate requires 1.000 dev accuracy, zero wrong commits and score ≥40.8.</p>
+<p>Saved evaluator outputs report per-word processing latency. They do not measure complete HTTP or speech-recognition latency. The offline path makes no language-model calls. Hosting and external-service costs depend on deployment and account terms.</p>
+<div class="box rz"><h2 style="margin-top:0">Rezolve Labs integration</h2>
+<p><b>Implemented:</b> catalogue knowledge-base setup and semantic product search. The final fallback sends trusted filters and counts every HTTP attempt. A remote id is accepted only from the counted local pool that meets hard filters. It cannot bypass budget validation.</p>
+<p><b>Verified locally:</b> connection, retry, outage and result-validation behavior with stand-ins. Live operation still needs the team's API key and knowledge-base id. Mock scores do not measure live semantic quality.</p></div>
+</div></div></body></html>

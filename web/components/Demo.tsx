@@ -61,9 +61,8 @@ const EXAMPLE_HINTS: Record<string, string> = {
 };
 
 const MODES: { value: Mode; label: string }[] = [
-  { value: "auto", label: "auto (speech-safe)" },
-  { value: "next", label: "next (punctuated)" },
-  { value: "speech", label: "speech (strictest)" },
+  { value: "auto", label: "Conservative" },
+  { value: "speech", label: "Extra caution" },
 ];
 
 export default function Demo() {
@@ -132,7 +131,7 @@ export default function Demo() {
         query: queryText,
         shop: targetShop,
         mode,
-        product: out.final ?? out.committed,
+        product: out.final,
         committedAt: out.committed_at,
         words: out.words,
         searches: out.searches,

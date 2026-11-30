@@ -237,7 +237,7 @@ function buildTimeline(view: View, busy: boolean, speechListening: boolean): Tim
     for (const [k, val] of Object.entries(st.filters)) {
       if (seen[k] !== val) {
         const verb = seen[k] !== undefined ? "updated" : "detected";
-        const formatted = k === "max_price" ? `budget < ${rupees(val)}` : `${k}: ${val}`;
+        const formatted = k === "max_price" ? `budget ≤ ${rupees(val)}` : `${k}: ${val}`;
         events.push({
           id: `f-${k}-${st.n}`,
           title: `Filter ${verb}`,
@@ -264,7 +264,7 @@ function buildTimeline(view: View, busy: boolean, speechListening: boolean): Tim
       events.push({
         id: `l-${st.n}`,
         title: `Leading: ${st.leading}`,
-        detail: `${Math.round(st.confidence * 100)}% model confidence`,
+        detail: `${Math.round(st.confidence * 100)}% commit readiness`,
         meta: `#${st.n}`,
         state: "completed",
       });
@@ -571,13 +571,13 @@ export function ProductDiscovery({
           <p className={s.emptyCopy}>
             {finished
               ? final || "No product matched all requested constraints."
-              : "ShelfSense waits to commit until later words cannot alter the leading match."}
+              : "ShelfSense is checking your request before it shows a product."}
           </p>
           {activeFilters.length > 0 && (
             <div className={s.slotList} style={{ justifyContent: "flex-start", marginTop: 10 }}>
               {activeFilters.map(([k, v]) => (
                 <span key={k} className={s.slotTag}>
-                  {k === "max_price" ? `budget < ${rupees(v)}` : `${k}: ${v}`}
+                  {k === "max_price" ? `budget ≤ ${rupees(v)}` : `${k}: ${v}`}
                 </span>
               ))}
             </div>

@@ -198,6 +198,10 @@ export function reduce(v: View, a: Action): View {
             : "The agent waited until the final word so no late detail could change the choice.";
         finalWarn = !!out.committed || guess;
       } else {
+        card = null;
+        commitAt = null;
+        when = "no matching product";
+        finalWarn = !!out.committed;
         final = "No product in this catalogue matched all requested filters.";
       }
 
@@ -220,6 +224,9 @@ export function reduce(v: View, a: Action): View {
         finished: true,
         earlyShare: out.early_share ?? 0,
         changedAfterCommit: !!out.changed_after_commit,
+        confidence: out.final ? v.confidence : 0,
+        candidates: out.final ? v.candidates : 0,
+        leading: out.final ? v.leading : null,
         rezolve: out.rezolve ?? [],
         revisions: out.revisions,
         searches: out.searches,

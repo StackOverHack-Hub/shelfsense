@@ -67,7 +67,7 @@ class Parser(unittest.TestCase):
 class Policy(unittest.TestCase):
     def policy(self, mode):
         pol = CommitPolicy()
-        pol.mode, pol.wait_words, pol.immediate = mode, 1, True
+        pol.mode, pol.wait_words = mode, 2
         return pol
 
     @staticmethod
@@ -83,19 +83,27 @@ class Policy(unittest.TestCase):
             self.assertEqual(self.policy(mode).confidence(self.state(pending=True), held=5), 0.0, mode)
             self.assertEqual(self.policy(mode).confidence(self.state(open_correction=True), held=5), 0.0, mode)
 
-    def test_seen_correction_commits_at_once(self):
-        self.assertEqual(self.policy("speech").confidence(self.state(changes={"size": 1}), held=0), 1.0)
+    def test_seen_correction_does_not_prove_the_request_is_settled(self):
+        self.assertEqual(self.policy("speech").confidence(self.state(changes={"size": 1}), held=0), 0.0)
 
-    def test_one_settled_word_is_enough(self):
-        self.assertEqual(self.policy("speech").confidence(self.state(), held=1), 1.0)
+    def test_one_settled_word_is_not_enough(self):
+        self.assertEqual(self.policy("speech").confidence(self.state(), held=1), 0.0)
 
-    def test_budget_number_mid_sentence_commits_in_next_mode(self):
-        self.assertEqual(self.policy("next").confidence(self.state(), held=0), 1.0)
+    def test_two_settled_words_can_commit(self):
+        self.assertEqual(self.policy("auto").confidence(self.state(), held=2), 1.0)
 
-    def test_spoken_budget_commits_when_it_lands(self):
-        """'under two thousand five hundred | for': the amount completes one word late."""
+    def test_speech_mode_requires_an_extra_settled_word(self):
+        pol = self.policy("speech")
+        self.assertEqual(pol.confidence(self.state(), held=2), 0.0)
+        self.assertEqual(pol.confidence(self.state(), held=3), 1.0)
+
+    def test_budget_number_alone_never_commits(self):
+        for mode in ("auto", "next", "speech", "safe", "instant"):
+            self.assertEqual(self.policy(mode).confidence(self.state(), held=0), 0.0, mode)
+
+    def test_spoken_budget_waits_for_settled_words(self):
         pol = self.policy("next")
-        self.assertEqual(pol.confidence(self.state(), held=0, budget_landed=True), 1.0)
+        self.assertEqual(pol.confidence(self.state(), held=0, budget_landed=True), 0.0)
         self.assertEqual(self.policy("speech").confidence(self.state(), held=0, budget_landed=True), 0.0)
         self.assertEqual(pol.confidence(self.state("size", "8"), held=0, budget_landed=True), 0.0)
 
@@ -105,16 +113,16 @@ class Policy(unittest.TestCase):
     def test_speech_mode_never_commits_instantly(self):
         self.assertEqual(self.policy("speech").confidence(self.state(), held=0), 0.0)
 
-    def test_auto_is_speech_until_punctuation(self):
+    def test_greeting_punctuation_does_not_make_a_budget_safe(self):
         pol = self.policy("auto")
         self.assertEqual(pol.confidence(self.state(), held=0, punctuated=False), 0.0)
-        self.assertEqual(pol.confidence(self.state(), held=0, punctuated=True), 1.0)
+        self.assertEqual(pol.confidence(self.state(), held=0, punctuated=True), 0.0)
 
     def test_sizes_wait_even_in_instant_mode(self):
         """'size 8, | I mean 7' is the commonest late correction."""
         pol = self.policy("instant")
         self.assertEqual(pol.confidence(self.state("size", "8"), held=0), 0.0)
-        self.assertEqual(pol.confidence(self.state("colour", "black"), held=0), 1.0)
+        self.assertEqual(pol.confidence(self.state("colour", "black"), held=0), 0.0)
 
 
 class FinalChoice(unittest.TestCase):

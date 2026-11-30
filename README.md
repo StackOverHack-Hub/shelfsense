@@ -4,14 +4,14 @@
 
 A shopping agent that finds the right product before the shopper finishes the sentence.
 
-Our entry for **AgentX: The Agentic Commerce Challenge** (Techfest 2026-27, IIT Bombay, with Rezolve Ai), Challenge 1: Anticipatory Commerce. Requests arrive one word at a time; ShelfSense reads the shopper's filters as they speak, searches early, and commits to a product only when it is safe to.
+Our entry for **AgentX: The Agentic Commerce Challenge** (Techfest 2026-27, IIT Bombay, with Rezolve Ai), Challenge 1: Anticipatory Commerce. Requests arrive one word at a time; ShelfSense reads the shopper's filters as they speak, searches early, and uses a conservative rule to decide when to commit.
 
 | | Kit baseline | ShelfSense |
 |---|---|---|
-| Score on `dev.jsonl` | 20.0 | **44.3** |
+| Score on `dev.jsonl` | 20.0 | **40.9** |
 | Accuracy | 0.527 | **1.000** |
 | Wrong commits | 0 | **0** |
-| Earliness (best possible 16.3%) | 0% | 7.4% |
+| Earliness (best possible 16.3%) | 0% | 1.7% |
 | Searches per request | 1.53 | 1.04 |
 
 ```bash
@@ -32,25 +32,30 @@ Without Node.js, `python3 server/app.py` serves a single-file version of the sam
 - [`server/`](server/README.md): streaming HTTP API with speech support
 - [`web/`](web/README.md): the live demo, Next.js (React, TypeScript), served by the Python service as static files
 - `tools/build_profile.py`, `tools/evaluate_catalogue.py`: onboard and score any shop's catalogue
-- `tests/`: 49 tests (parser, commit policy, final choice, Rezolve resilience, API, score floors), stress, holdout and unseen-product-word sets, and a second (electronics) catalogue
+- `tests/`: 67 tests (parser, commit policy, final choice, Rezolve resilience, API, score floors), stress, holdout and unseen-product-word sets, and a second (electronics) catalogue
 - `tools/rezolve_setup.py`: uploads the catalogue to Rezolve Labs once you have an API key
 - [`submission/`](submission/README.md): Round 1 package (abstract, architecture note, dev outputs, video script)
 - [`docs/PROJECT_BRIEF.md`](docs/PROJECT_BRIEF.md): research, challenge comparison and plan
 - `starter_kit/`: the organisers' starter kits for both challenges
 
-Works on any shop's catalogue: columns, filters and vocabulary are detected from the CSV, plus an optional short synonym config. On a second, unrelated electronics catalogue it reaches accuracy 1.000 with 1 wrong commit in 300 requests ([details](agent/README.md#any-catalogue)). It is also safe on unpunctuated, speech-style input.
+Works on any shop's catalogue: columns, filters and vocabulary are detected from the CSV, plus an optional short synonym config. On a second, unrelated electronics catalogue it reaches accuracy 1.000 with zero wrong commits in 300 requests ([details](agent/README.md#any-catalogue)). Speech-style input is tested with clause punctuation removed. These local results do not guarantee hidden-test performance.
 
 Rezolve Labs semantic search is the fallback for requests the parser can't pin down. It is off until `REZOLVE_API_KEY` is set in `.env` (see [agent/README.md](agent/README.md#rezolve-labs-fallback)).
 
+The conservative policy trades earliness for reliability. Its public-dev score is 40.9, down from 44.3. Holdout and electronics tests now require zero wrong commits. Final selection keeps hard constraints: an impossible budget returns no match. The vocabulary regression set improved from 83.7% to 100% after expanding the language pack; it is no longer an unseen test.
+
+See [agent behavior](agent/README.md) and [benchmark results](submission/benchmark_results.json).
+
 ## Production readiness
 
-- **CI** on every push ([workflow](.github/workflows/ci.yml)): tests on Python 3.10, 3.12 and 3.13; the front end linted, type-checked and built; the official evaluator on dev with a **score gate** (fails below 44.2 or on any wrong commit); and the Docker image built, started and checked end to end.
+- **CI** on every push ([workflow](.github/workflows/ci.yml)): tests on Python 3.10, 3.12 and 3.13; the front end linted, type-checked and built; the official evaluator on dev with a **score gate** (requires score ≥40.8, full accuracy and zero wrong commits); and the Docker image built, started and checked end to end.
 - **Service**: API keys, per-client rate limits, a cap on open sessions, request ids, security headers, graceful shutdown, Prometheus metrics and an [OpenAPI 3.1 contract](server/openapi.json). All off-by-default settings are environment variables ([server/README.md](server/README.md#production-settings)).
-- **Rezolve Labs** calls retry transient failures and stop for 30 s after repeated ones (circuit breaker), so an outage never slows the shopper; every attempt is counted as a search.
+- **Rezolve Labs** calls retry transient failures and stop for 30 s after repeated ones (circuit breaker), to limit repeated outage calls. Retries can delay the final response; every attempt is counted as a search.
 
 ```bash
 make test     # all tests
 make gate     # official evaluator + score gate
+make benchmarks  # all local datasets
 make serve    # demo on http://localhost:8080
 ```
 

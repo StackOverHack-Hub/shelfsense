@@ -7,14 +7,14 @@ How it works, per word:
   2. As soon as category and colour are known, run ONE counted search for them and keep the
      returned products as candidates. Later words (brand, size, budget) narrow the candidates
      locally, so no further searches are needed unless a correction changes category or colour.
-  3. When exactly one candidate fits everything said so far, it is the target unless the shopper
-     later corrects something: a new constraint can only confirm a unique match, never change it.
-  4. Commit when the commit policy (policy.py) judges a later correction unlikely.
-finish() re-reads the whole request and answers from the same candidates.
+  3. Keep a unique match provisional. A later constraint can invalidate it, and a correction can
+     replace it. A full result page cannot establish that the match is unique.
+  4. Commit only after the safety gate in policy.py accepts a run of settled filler words.
+finish() re-reads the whole request and returns only a product that meets the hard filters.
 
 Rezolve Labs semantic search (rezolve.py) is the fallback for requests the parser could not read
-cleanly: the category or colour was not understood or only guessed, or the local filters do not
-leave exactly one product. Clean requests never call it, and it never triggers an early commit.
+cleanly: its category was not understood or was inferred from a generic word. Resolved local
+answers never call it, and it never triggers an early commit.
 With no REZOLVE_API_KEY configured the agent runs fully offline.
 """
 import os
@@ -29,7 +29,7 @@ from parser import Vocab, default_vocab, parse  # noqa: E402
 from policy import CommitPolicy  # noqa: E402
 from rezolve import RezolveClient, RezolveError  # noqa: E402
 
-SEARCH_K = 200          # enough to return every product of one category and colour
+SEARCH_K = 200          # bounded early pool; a full page is not proof of uniqueness
 BUDGET_SHARE = 0.87     # typical target price / stated budget (median over dev, stress and holdout)
 GUESS_SOFT = os.environ.get("AGENT_GUESS_SOFT", "1") != "0"
 GUESS_WEIGHT = float(os.environ.get("AGENT_GUESS_WEIGHT", 0.75))   # = most of one matching word
@@ -61,9 +61,9 @@ def _product_grams(profile, row):
 def _fits(product, filters, price_col="price"):
     for k, v in filters.items():
         if k == "max_price":
-            if product[price_col] > v:
+            if product.get(price_col) is None or product[price_col] > v:
                 return False
-        elif str(product[k]).lower() != str(v).lower():
+        elif str(product.get(k, "")).lower() != str(v).lower():
             return False
     return True
 
@@ -78,7 +78,6 @@ class Agent:
         self.relax_order = tuple(pr.relax_order)
         self.policy = policy or CommitPolicy()
         self.max_searches = max_searches if max_searches is not None else self.policy.max_searches
-        self.policy.size_slot = self.vocab.size
         if rezolve == "env":
             if os.environ.get("REZOLVE_MOCK"):          # local stand-in, for testing the wiring only
                 from rezolve_mock import MockRezolve
@@ -99,6 +98,7 @@ class Agent:
         self.held = 0             # words that unique product has held since it appeared
         self.prev_filters = {}
         self.punctuated = False   # has this request shown any punctuation yet (typed text vs raw speech)
+        self.fallback_log = []
 
     # ------------------------------------------------------------ searching
 
@@ -117,7 +117,7 @@ class Agent:
     def _candidates(self, p, allow_search=True):
         f = p.known()
         pool = self._pool(f, " ".join(self.words), allow_search)
-        if pool is None:
+        if pool is None or len(pool) >= SEARCH_K:
             return None
         key = (id(pool), p.key())          # the same reading over the same pool: same products
         if key not in self.fits:
@@ -137,7 +137,6 @@ class Agent:
         if self.committed:
             return out
         clause_end = bool(re.search(r"[.,!?;:]$", word))
-        mode = self.policy.effective_mode(self.punctuated)
         self.punctuated = self.punctuated or clause_end
 
         # a slot changing value (a correction) resets everything we believed
@@ -154,10 +153,8 @@ class Agent:
             if pid == self.unique:
                 # only plain filler ("for my brother", "thanks", "please") counts as the request
                 # winding down; new values and cue words do not
-                settled = p.last_kind == "filler" or (
-                    mode in ("next", "instant") and p.last_kind == "value" and not clause_end)
-                if not p.pending and not p.open_correction and settled:
-                    self.held += 1
+                settled = p.last_kind == "filler" and not clause_end and not p.pending and not p.open_correction
+                self.held = self.held + 1 if settled else 0
             else:
                 self.unique, self.held = pid, 0
         else:
@@ -181,58 +178,62 @@ class Agent:
         p = parse(self.words, final=True, vocab=self.vocab)
         filters = p.known()
         local, hits, clean = self._local_answer(p, filters)
-        if clean or self.rezolve is None:
+        category = self.vocab.category
+        if clean or self.rezolve is None or (local and filters.get(category) and category not in p.inferred):
             return local
         return self._rezolve_answer(p, filters, {x[self.profile.id] for x in hits}) or local
 
     def _local_answer(self, p, filters):
-        """Answer from the counted catalogue search, plus the products that fit. clean=True when
-        everything understood (every search slot but the category, at least) leaves exactly one
-        product, with nothing relaxed."""
+        """Keep every explicit constraint. Only an inferred category is a preference.
+
+        If an early pool is absent or incomplete, search with all final filters. Never remove
+        a budget, size, brand or colour to manufacture an answer to an impossible request.
+        """
         pr = self.profile
         self._budget = filters.get("max_price")
         cat = self.vocab.category
         self._guess = None
-        if GUESS_SOFT and cat and filters.get(cat) in p.guessed:
+        if GUESS_SOFT and cat and cat in p.inferred:
             # a category guessed from a generic word ("shoes", "footwear", "tops") is a preference
             # for the tie-break, not a filter: the shopper may mean any kind of shoe
             self._guess = filters[cat]
             filters = {k: v for k, v in filters.items() if k != cat}
         pool = self._pool(filters, " ".join(self.words))
-        if pool is None:        # a search slot never understood: one broad search
+        hits = [x for x in pool if _fits(x, filters, pr.price)] if pool is not None else []
+        if pool is None or len(pool) >= SEARCH_K:
+            if self.searches >= self.max_searches:
+                return None, [], False
             self.searches += 1
-            pool = self.tools.search(" ".join(self.words), {k: v for k, v in filters.items()
-                                                            if k in self.search_slots}, k=SEARCH_K)
+            pool = self.tools.search(" ".join(self.words), filters, k=SEARCH_K)
+            hits = [x for x in pool if _fits(x, filters, pr.price)]
         must = [s for s in self.search_slots if s != self.vocab.category]
-        for n, drop in enumerate((None,) + self.relax_order):
-            f = {k: v for k, v in filters.items() if k != drop}
-            hits = [x for x in pool if _fits(x, f, pr.price)]
-            if hits:
-                clean = n == 0 and len(hits) == 1 and all(filters.get(s) for s in must)
-                return self._best(hits)[pr.id], hits, clean
-            filters = f
-        return self.committed, [], False
+        clean = len(hits) == 1 and all(filters.get(s) for s in must)
+        if not hits:
+            return None, [], False
+        # A price heuristic cannot explain an unknown product word. Let semantic search resolve
+        # the meaning, or return no match when the remaining filters are still ambiguous.
+        if p.unknown and not filters.get(cat) and len(hits) > 1:
+            return None, hits, False
+        return self._best(hits)[pr.id], hits, clean
 
     def _rezolve_answer(self, p, filters, local_ids):
-        """Ask Rezolve Labs semantic search, with only the filters we are sure of. A result that also
-        fits the local reading wins over Rezolve's own top pick."""
+        """Ask semantic search with trusted filters, then validate its ids against the local pool."""
         cat = self.vocab.category
-        sure = {k: v for k, v in filters.items() if not (k == cat and v in p.guessed)}
+        sure = {k: v for k, v in filters.items() if not (GUESS_SOFT and k == cat and cat in p.inferred)}
         reason = "no category" if not filters.get(cat) else \
             "guessed category" if cat not in sure else "no unique local match"
         before = self.rezolve.calls
         try:
             ids = self.rezolve.search(" ".join(self.words), sure, limit=3)
-            if not ids and sure:                         # filters too tight: ask by meaning alone
-                ids = self.rezolve.search(" ".join(self.words), {k: v for k, v in sure.items()
-                                                                if k in (self.vocab.colour, self.vocab.size)}, limit=3)
         except RezolveError:
             ids = []
         finally:                                         # every external call counts, retries included
             if self.rezolve.calls > before:
                 self.tools.record_search(self.rezolve.calls - before)
         agree = [i for i in ids if i in local_ids]
-        answer = agree[0] if agree else ids[0] if ids else None
+        # Remote results are proposals. Accept only products from the counted, locally validated
+        # pool. A stale ID or an API that ignores filters must not bypass the shopper's budget.
+        answer = agree[0] if agree else None
         self.fallback_log.append((self.request_id, reason, answer))
         return answer
 

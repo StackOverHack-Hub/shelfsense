@@ -85,9 +85,8 @@ footer code { background: var(--chip); padding: 1px 5px; border-radius: 4px; }
     <div class="controls">
       <select id="shop" aria-label="Shop"></select>
       <select id="mode" aria-label="Commit mode">
-        <option value="auto">auto (safe for speech)</option>
-        <option value="next">next (punctuated text)</option>
-        <option value="speech">speech (strictest)</option>
+        <option value="auto">Conservative</option>
+        <option value="speech">Extra caution</option>
       </select>
     </div>
   </header>
@@ -238,13 +237,15 @@ async function finish() {
     if (w) w.textContent = early > 0 ? `${early} of ${total} words before you finished` : "on your last word";
     $("final").textContent = `Final answer confirmed: same product. ${out.searches} search${out.searches === 1 ? "" : "es"}.`;
   } else if (out.final) {
-    if (!out.committed) showCard(out.final, total);
+    showCard(out.final, out.committed && out.final.id === out.committed.id ? out.committed_at : total);
     const w = $("when"); if (w) w.textContent = "after the request ended";
     $("final").textContent = out.committed
       ? "The final answer differs from the early one (a correction came late)."
       : "The agent waited to the end: something could still have changed it.";
     if (out.committed) $("final").className = "final warn";
   } else {
+    $("card").className = "card";
+    $("card").innerHTML = "<p>No product matches all requested filters.</p>";
     $("final").textContent = "No product matches that request.";
   }
   if (out.rezolve && out.rezolve.length) {

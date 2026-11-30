@@ -195,7 +195,9 @@ class Session:
                 "searches": self.tools.searches, "revisions": self.revisions, "truncated": self.truncated}
 
     def finish(self):
-        pid = self.agent.finish() or (self.committed[0] if self.committed else None)
+        # A final no-match is authoritative. A late budget or correction can invalidate a
+        # previously shown product; do not restore it with a truthiness fallback.
+        pid = self.agent.finish()
         st = self.state()
         st["final"] = self.shop.card(pid) if pid else None
         st["early_share"] = round((len(self.words) - self.committed[1]) / len(self.words), 3) \

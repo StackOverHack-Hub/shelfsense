@@ -25,11 +25,14 @@ from catalogue import CatalogueSearch, Profile  # noqa: E402
 from parser import Vocab  # noqa: E402
 
 
-def score(profile, requests, rezolve=None):
-    evaluate.search = CatalogueSearch(profile).search          # what Tools.search calls
-    agent_cls = functools.partial(Agent, vocab=Vocab(profile), rezolve=rezolve)
-    results, per_word = evaluate.run(agent_cls, requests)
-    return results, per_word
+def score(profile, requests, rezolve=None, policy=None):
+    previous_search = evaluate.search
+    try:
+        evaluate.search = CatalogueSearch(profile).search      # what Tools.search calls
+        agent_cls = functools.partial(Agent, vocab=Vocab(profile), rezolve=rezolve, policy=policy)
+        return evaluate.run(agent_cls, requests)
+    finally:
+        evaluate.search = previous_search
 
 
 def main():

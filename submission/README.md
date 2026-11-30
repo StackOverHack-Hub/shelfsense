@@ -4,7 +4,7 @@ Everything for the Google Drive folder (deadline 30 Nov 2026, 11:59 PM IST; only
 
 | Deliverable | File | Status |
 |---|---|---|
-| Abstract (≤500 words: impact, cost, innovation, build) | [abstract.pdf](abstract.pdf) · source [abstract.md](abstract.md) (474 words) | ready |
+| Abstract (≤500 words: impact, cost, innovation, build) | [abstract.pdf](abstract.pdf) · source [abstract.md](abstract.md) (444 words) | ready |
 | 1-page architecture note, with the Rezolve Labs capabilities used | [architecture_note.pdf](architecture_note.pdf) · source [architecture_note.html](architecture_note.html) | ready |
 | Outputs on the public dev set | [dev_outputs.jsonl](dev_outputs.jsonl) (one line per request: commits, final answer, filters, searches, score) and [dev_results.txt](dev_results.txt) (the evaluator's summary) | ready |
 | Code repository link | https://github.com/YASHCHAUDHARI007/shelfsense (public) | ready |
@@ -24,4 +24,4 @@ CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 "$CHROME" --headless=new --no-pdf-header-footer --print-to-pdf=submission/architecture_note.pdf "file://$PWD/submission/architecture_note.html"
 ```
 
-The dev run uses the default commit mode `auto` (safe for speech). On punctuated text like the dev set, `AGENT_COMMIT_MODE=next` scores 0.4 higher (44.5) with no wrong commits on dev, but makes more wrong commits on unpunctuated input.
+The dev run uses the conservative `auto` mode. It scores 40.9 with accuracy 1.000 and zero wrong commits. All mode names now keep the safety checks. `speech` and `safe` wait for one additional settled filler word. See `benchmark_results.json` for the full local matrix.

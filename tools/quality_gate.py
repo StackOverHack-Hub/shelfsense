@@ -1,7 +1,7 @@
 """Fail (exit 1) when the official evaluator's output falls below the agreed floors.
 
     python starter_kit/ps1-anticipatory-commerce/evaluate.py --agent agent/agent.py > score.txt
-    python tools/quality_gate.py score.txt --min-score 44.0 --max-wrong 0 --min-accuracy 0.99
+    python tools/quality_gate.py score.txt --min-score 40.8 --max-wrong 0 --min-accuracy 1.0
 
 Reads the evaluator's printed report, so the gate checks exactly what the leaderboard runs.
 """

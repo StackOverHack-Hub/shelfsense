@@ -143,7 +143,7 @@ export function ConfidenceRingChart({ view }: { view: View }) {
     <div className={s.chartCard}>
       <div className={s.chartHead}>
         <div>
-          <h3 className={s.chartTitle}>Agent Model Confidence</h3>
+          <h3 className={s.chartTitle}>Commit Readiness</h3>
           <p className={s.chartSub}>Commitment readiness score</p>
         </div>
         <span className={cx(s.chartBadge, view.commitAt !== null && s.chartBadgeSuccess)}>
@@ -217,7 +217,7 @@ export function FilterProgressChart({
     { label: "Category", val: active.category ?? active.type },
     { label: "Colour", val: active.colour ?? active.color },
     { label: "Size", val: active.size ?? active.storage },
-    { label: "Budget", val: active.max_price !== undefined ? `< ${rupees(active.max_price)}` : undefined },
+    { label: "Budget", val: active.max_price !== undefined ? `≤ ${rupees(active.max_price)}` : undefined },
     { label: "Brand", val: active.brand },
   ];
   const filledCount = dims.filter((d) => d.val !== undefined).length;

@@ -64,6 +64,25 @@ class Api(unittest.TestCase):
         _, out = self.call("POST", f"/v1/sessions/{sid}/transcript", {"text": "show me a Nexo blue four", "final": False})
         self.assertNotIn("four", [s["word"] for s in out["steps"]])
 
+    def test_impossible_budget_returns_no_match(self):
+        sid = self.session()
+        _, out = self.call("POST", f"/v1/sessions/{sid}/words",
+                           {"words": "navy Loomsy sneakers size 7 under 100 please".split()})
+        self.assertEqual(out["steps"][-1]["filters"]["max_price"], 100)
+        _, fin = self.call("POST", f"/v1/sessions/{sid}/finish")
+        self.assertIsNone(fin["final"])
+
+    def test_late_invalid_budget_does_not_restore_the_early_product(self):
+        sid = self.session()
+        words = "navy Loomsy sneakers size 7 under 4500 if you have it".split()
+        _, out = self.call("POST", f"/v1/sessions/{sid}/words", {"words": words})
+        self.assertIsNotNone(out["state"]["committed"])
+        self.call("POST", f"/v1/sessions/{sid}/words", {"words": "actually budget 100".split()})
+        _, fin = self.call("POST", f"/v1/sessions/{sid}/finish")
+        self.assertIsNone(fin["final"])
+        self.assertTrue(fin["changed_after_commit"])
+        self.assertEqual(fin["early_share"], 0.0)
+
     def test_transcript_revision_rereads(self):
         sid = self.session("electronics")
         self.call("POST", f"/v1/sessions/{sid}/transcript", {"text": "Nexo green mobile with 256 gigs", "final": False})
