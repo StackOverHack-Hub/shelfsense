@@ -5,3 +5,6 @@ __pycache__/
 .claude/
 CLAUDE.md
 web/AGENTS.md
+
+# Local submission files
+/submission/
