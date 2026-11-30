@@ -1,0 +1,12 @@
+.git
+.venv
+**/__pycache__
+**/*.pyc
+.env*
+.DS_Store
+submission
+tools
+web/node_modules
+web/.next
+web/out
+tests/test_*.py

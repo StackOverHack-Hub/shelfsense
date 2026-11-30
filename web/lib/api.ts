@@ -62,6 +62,9 @@ const BASE = (process.env.NEXT_PUBLIC_API_BASE ?? "").replace(/\/$/, "");
 // When the service requires API keys (SHELFSENSE_API_KEYS), open the page once as /?key=...;
 // the key is kept in this browser only.
 const KEY_STORE = "shelfsense_api_key";
+// Vercel returns an authenticated snapshot with each update. Keep it in memory
+// and return it on the next request; native servers do not need snapshots.
+const sessionTokens = new Map<string, string>();
 
 function readKey(): string {
   if (typeof window === "undefined") return "";
@@ -78,12 +81,17 @@ function readKey(): string {
 }
 
 export class ApiError extends Error {
+  readonly status: number;
+  readonly requestId?: string;
+
   constructor(
     message: string,
-    readonly status: number,
-    readonly requestId?: string,
+    status: number,
+    requestId?: string,
   ) {
     super(message);
+    this.status = status;
+    this.requestId = requestId;
   }
 }
 
@@ -99,10 +107,13 @@ async function call<T>(method: string, path: string, body?: unknown, typedKey?: 
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const key = typedKey || readKey();
   if (key) headers["X-API-Key"] = key;
+  const sid = path.match(/^\/v1\/sessions\/([^/]+)/)?.[1];
+  const token = sid && sessionTokens.get(sid);
+  const payload = token ? { ...(body as Record<string, unknown> | undefined), session_token: token } : body;
   const r = await fetch(BASE + path, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: payload === undefined ? undefined : JSON.stringify(payload),
   });
   const data = await r.json().catch(() => ({}));
   if (r.status === 401 && typedKey === undefined && typeof window !== "undefined") {
@@ -118,6 +129,9 @@ async function call<T>(method: string, path: string, body?: unknown, typedKey?: 
   }
   if (r.status === 401) throw new ApiError("this service needs an API key: open the page as /?key=<your key>", 401, data.request_id);
   if (!r.ok) throw new ApiError(data.error || r.statusText, r.status, data.request_id);
+  const responseSid = data.session || data.state?.session;
+  if (responseSid && typeof data.session_token === "string") sessionTokens.set(responseSid, data.session_token);
+  if (sid && (method === "DELETE" || path.endsWith("/finish"))) sessionTokens.delete(sid);
   return data as T;
 }
 

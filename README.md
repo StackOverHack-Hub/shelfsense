@@ -28,11 +28,15 @@ python3 server/app.py        # then open http://localhost:8080
 
 Without Node.js, `python3 server/app.py` serves a single-file version of the same page.
 
+For hosted deployment, see the [Vercel guide](docs/VERCEL.md). The root configuration
+serves the static app and Python API together, with signed session snapshots for
+function restarts.
+
 - [`agent/`](agent/README.md): the agent (parser, commit policy, search, and the Rezolve Labs fallback)
 - [`server/`](server/README.md): streaming HTTP API with speech support
 - [`web/`](web/README.md): the live demo, Next.js (React, TypeScript), served by the Python service as static files
 - `tools/build_profile.py`, `tools/evaluate_catalogue.py`: onboard and score any shop's catalogue
-- `tests/`: 67 tests (parser, commit policy, final choice, Rezolve resilience, API, score floors), stress, holdout and unseen-product-word sets, and a second (electronics) catalogue
+- `tests/`: 73 tests (parser, commit policy, final choice, Rezolve resilience, API, score floors, and serverless session recovery), stress, holdout and unseen-product-word sets, and a second (electronics) catalogue
 - `tools/rezolve_setup.py`: uploads the catalogue to Rezolve Labs once you have an API key
 - [`submission/`](submission/README.md): Round 1 package (abstract, architecture note, dev outputs, video script)
 - [`docs/PROJECT_BRIEF.md`](docs/PROJECT_BRIEF.md): research, challenge comparison and plan
