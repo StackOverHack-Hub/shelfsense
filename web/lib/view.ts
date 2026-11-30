@@ -1,18 +1,42 @@
-// What the page shows, as one reducer: every API reply is folded in here.
+/**
+ * View state reducer for the ShelfSense UI.
+ *
+ * Every API response (`update`, `finish`) and UI feedback message (`hint`, `reset`)
+ * flows through `reduce()` so the visual components always render a consistent
+ * snapshot of the backend session without duplicating or fabricating data.
+ */
 import type { FinishResult, Filters, Product, Step, Update } from "./api";
+
+export interface CandidateSnapshot {
+  n: number;
+  word: string;
+  candidates: number;
+}
 
 export interface View {
   steps: Step[];
-  commitAt: number | null; // word number of the early commit
-  card: Product | null;
-  when: string; // "3 of 10 words before you finished"
-  final: string; // note under the card
-  finalWarn: boolean;
+  commitAt: number | null; // 1-based word number where the agent committed
+  card: Product | null; // active product card (committed or final)
+  committedCard: Product | null; // early-committed product, preserved if final differs
+  when: string; // human-readable earliness summary
+  final: string; // post-finish confirmation summary
+  finalWarn: boolean; // true when a late word changed the committed answer
   searches: number;
   candidates: number | null;
-  prevFilters: Filters; // filters before the latest update, to highlight what changed
-  ms: number[]; // agent time per word
-  pending: string | null; // interim speech word, not read yet
+  leading: string | null; // latest leading product ID supplied by the API
+  confidence: number; // latest confidence score (0..1) supplied by the API
+  revisions: number; // transcript revision count from SessionState
+  revised: boolean; // whether the most recent update revised earlier words
+  finished: boolean; // true once POST /finish completes
+  earlyShare: number;
+  changedAfterCommit: boolean;
+  rezolve: { reason: string; answer: string | null }[];
+  prevFilters: Filters; // filters immediately before the latest update
+  filterHistory: Record<string, (string | number)[]>; // tracks distinct values seen per filter key
+  leadingHistory: string[]; // distinct leading product IDs seen during the session
+  candidateHistory: CandidateSnapshot[]; // narrowing trajectory when candidate counts change
+  ms: number[]; // per-word agent latency in milliseconds
+  pending: string | null; // latest interim speech word not yet settled
   hint: string;
   hintError: boolean;
 }
@@ -21,12 +45,24 @@ export const emptyView: View = {
   steps: [],
   commitAt: null,
   card: null,
+  committedCard: null,
   when: "",
   final: "",
   finalWarn: false,
   searches: 0,
   candidates: null,
+  leading: null,
+  confidence: 0,
+  revisions: 0,
+  revised: false,
+  finished: false,
+  earlyShare: 0,
+  changedAfterCommit: false,
+  rezolve: [],
   prevFilters: {},
+  filterHistory: {},
+  leadingHistory: [],
+  candidateHistory: [],
   ms: [],
   pending: null,
   hint: "",
@@ -39,6 +75,34 @@ export type Action =
   | { type: "finish"; out: FinishResult }
   | { type: "hint"; text: string; error?: boolean };
 
+/**
+ * Computes filter value history, distinct leading candidate IDs, and candidate count
+ * checkpoints directly from the ordered list of API `Step` objects.
+ */
+function summarizeSteps(steps: Step[]) {
+  const filterHistory: Record<string, (string | number)[]> = {};
+  const leadingHistory: string[] = [];
+  const candidateHistory: CandidateSnapshot[] = [];
+
+  for (const st of steps) {
+    for (const [k, val] of Object.entries(st.filters)) {
+      const list = filterHistory[k] ?? (filterHistory[k] = []);
+      if (list.at(-1) !== val) list.push(val);
+    }
+    if (st.leading && !leadingHistory.includes(st.leading)) {
+      leadingHistory.push(st.leading);
+    }
+    if (st.candidates !== null && st.candidates !== undefined) {
+      const prev = candidateHistory.at(-1);
+      if (!prev || prev.candidates !== st.candidates) {
+        candidateHistory.push({ n: st.n, word: st.word, candidates: st.candidates });
+      }
+    }
+  }
+
+  return { filterHistory, leadingHistory, candidateHistory };
+}
+
 export function reduce(v: View, a: Action): View {
   switch (a.type) {
     case "reset":
@@ -50,34 +114,55 @@ export function reduce(v: View, a: Action): View {
     case "update": {
       const prevFilters = v.steps.at(-1)?.filters ?? {};
       let steps = a.out.revised ? [] : v.steps;
-      let { commitAt, card, candidates } = v;
+      let { commitAt, card, committedCard, candidates } = v;
       if (a.out.revised) commitAt = null;
       steps = [...steps];
       const ms = [...v.ms];
+
       for (const st of a.out.steps) {
         steps.push(st);
         ms.push(st.ms);
         if (st.commit) {
           card = st.commit;
+          committedCard = st.commit;
           commitAt = st.n;
         }
       }
+
       const s = a.out.state;
       if (s.committed && commitAt === null) {
-        card = s.committed; // a product already shown is never withdrawn silently
+        // Preserve an already-committed product if a speech revision occurred
+        card = s.committed;
+        committedCard = s.committed;
         commitAt = s.committed_at;
       }
+
       const last = steps.at(-1);
-      if (last && last.candidates !== null && last.candidates !== undefined) candidates = last.candidates;
-      else if (commitAt === null) candidates = null;
+      if (last && last.candidates !== null && last.candidates !== undefined) {
+        candidates = last.candidates;
+      } else if (commitAt === null) {
+        candidates = null;
+      }
+
+      const { filterHistory, leadingHistory, candidateHistory } = summarizeSteps(steps);
+
       return {
         ...v,
         steps,
         ms,
         commitAt,
         card,
+        committedCard,
         candidates,
+        leading: last?.leading ?? v.leading,
+        confidence: last?.confidence ?? (commitAt !== null ? 1 : 0),
+        revisions: s.revisions,
+        revised: !!a.out.revised,
+        finished: false,
         prevFilters,
+        filterHistory,
+        leadingHistory,
+        candidateHistory,
         searches: s.searches,
         pending: a.pending ?? null,
       };
@@ -89,30 +174,50 @@ export function reduce(v: View, a: Action): View {
       let { card, commitAt, when } = v;
       let final: string;
       let finalWarn = false;
+      const committedCard = out.committed ?? v.committedCard;
+
       if (out.committed && out.final && out.committed.id === out.final.id) {
         const early = total - (out.committed_at ?? total);
         when = early > 0 ? `${early} of ${total} words before you finished` : "on your last word";
-        final = `Final answer confirmed: same product. ${out.searches} search${out.searches === 1 ? "" : "es"}.`;
+        final = `Final answer confirmed: same product across ${out.searches} search${out.searches === 1 ? "" : "es"}.`;
       } else if (out.final) {
+        // Show the final product as the primary recommendation; keep committedCard for comparison if different
+        card = out.final;
         if (!out.committed) {
-          card = out.final;
           commitAt = total;
         }
-        when = "after the request ended";
+        when = out.committed ? "updated after late correction" : "confirmed at end of request";
         final = out.committed
-          ? "The final answer differs from the early one (a correction came late)."
-          : "The agent waited to the end: something could still have changed it.";
+          ? "The final answer differs from the early commit (a late correction changed the match)."
+          : "The agent waited until the final word so no late detail could change the choice.";
         finalWarn = !!out.committed;
       } else {
-        final = "No product matches that request.";
+        final = "No product in this catalogue matched all requested filters.";
       }
+
       if (out.rezolve?.length) {
         const r = out.rezolve[0];
         final +=
-          ` Rezolve Labs semantic search was asked (${r.reason})` +
-          (r.answer ? " and its answer was used." : ", but returned nothing.");
+          ` Rezolve Labs semantic fallback was queried (${r.reason})` +
+          (r.answer ? " and supplied the recommendation." : ", but returned no match.");
       }
-      return { ...v, card, commitAt, when, final, finalWarn, searches: out.searches, pending: null };
+
+      return {
+        ...v,
+        card,
+        committedCard,
+        commitAt,
+        when,
+        final,
+        finalWarn,
+        finished: true,
+        earlyShare: out.early_share ?? 0,
+        changedAfterCommit: !!out.changed_after_commit,
+        rezolve: out.rezolve ?? [],
+        revisions: out.revisions,
+        searches: out.searches,
+        pending: null,
+      };
     }
   }
 }

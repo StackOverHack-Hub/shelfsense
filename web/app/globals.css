@@ -1,81 +1,126 @@
+/*
+ * ShelfSense Global Design System — Neo-Tech Light Theme
+ *
+ * STRICT DESIGN RULES:
+ * - Light theme only.
+ * - Zero gradients anywhere (no linear-gradient, radial-gradient, conic-gradient,
+ *   or gradient background shorthands).
+ * - Visual depth comes from solid surface contrast (#F1F5FA -> #FFFFFF -> #EAF0F8),
+ *   crisp #DCE4EF borders, controlled shadows, and bold typography.
+ */
+
 :root {
-  --bg: #f6f5f2;
-  --panel: #ffffff;
-  --ink: #1d1d1b;
-  --muted: #6b6a66;
-  --line: #e4e2dc;
-  --accent: #1f6f5c;
-  --accent-soft: #e3f1ec;
-  --warn: #9a5b00;
-  --warn-soft: #fbf0dc;
-  --chip: #f0efea;
-  --hit: #fff4c2;
-  --danger: #c0392b;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.05);
+  /* Core Neo-Tech Palette */
+  --bg: #f1f5fa; /* Cool Mist */
+  --surface-primary: #ffffff; /* Pure White */
+  --surface-secondary: #eaf0f8; /* Ice Blue */
+  --brand-primary: #536dfe; /* Electric Indigo */
+  --brand-primary-hover: #3f58ea;
+  --brand-primary-active: #3248d2;
+  --brand-dark: #243b64; /* Deep Navy */
+  --accent-ice: #b9d8f2; /* Ice Blue Highlight */
+
+  /* Text Hierarchy */
+  --text-primary: #18243a; /* Midnight */
+  --text-secondary: #68778d; /* Steel */
+  --text-muted: #929eae; /* Muted Steel */
+
+  /* Borders & Semantic Feedback */
+  --border: #dce4ef; /* Cool Grey */
+  --border-strong: #c2cfe0;
+  --success: #27845b; /* Green */
+  --success-bg: #e7f4ee;
+  --warning: #c48a32; /* Amber */
+  --warning-bg: #fbf3e4;
+  --error: #d34f59; /* Red */
+  --error-bg: #fcebec;
+
+  /* Controlled Elevation Shadows */
+  --shadow-sm: 0 1px 2px rgba(24, 36, 58, 0.05);
+  --shadow-card: 0 2px 6px rgba(24, 36, 58, 0.05), 0 12px 28px rgba(36, 59, 100, 0.06);
+  --shadow-focus: 0 0 0 2px #ffffff, 0 0 0 4px #536dfe;
+
+  /* Typography Stacks */
+  --font-heading: "Manrope", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-body: "Inter", "Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", "IBM Plex Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+
+  /* Consistent Component Radii */
+  --radius-control: 8px;
+  --radius-card: 14px;
+  --radius-input: 16px;
+  --radius-panel: 18px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #141513;
-    --panel: #1d1e1c;
-    --ink: #ecebe6;
-    --muted: #9c9b95;
-    --line: #30312e;
-    --accent: #5cc3a5;
-    --accent-soft: #1d3a32;
-    --warn: #e3a64a;
-    --warn-soft: #3a2d17;
-    --chip: #2a2b28;
-    --hit: #4a4220;
-    --shadow: none;
-  }
-}
-
-:root[data-theme="dark"] {
-  --bg: #141513;
-  --panel: #1d1e1c;
-  --ink: #ecebe6;
-  --muted: #9c9b95;
-  --line: #30312e;
-  --accent: #5cc3a5;
-  --accent-soft: #1d3a32;
-  --warn: #e3a64a;
-  --warn-soft: #3a2d17;
-  --chip: #2a2b28;
-  --hit: #4a4220;
-  --shadow: none;
-}
-
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
+}
+
+html {
+  background-color: var(--bg);
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
 }
 
 html,
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
 }
 
 select,
 input,
+textarea,
 button {
   font: inherit;
   color: inherit;
 }
 
-code {
-  background: var(--chip);
-  padding: 1px 5px;
-  border-radius: 4px;
+/* Visible accessible focus ring in Electric Indigo (#536DFE) */
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+a:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }
 
+code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  background-color: var(--surface-secondary);
+  border: 1px solid var(--border);
+  color: var(--brand-dark);
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+::selection {
+  background-color: var(--accent-ice);
+  color: var(--text-primary);
+}
+
+/* Honor user preference for reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation: none !important;
-    transition: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
