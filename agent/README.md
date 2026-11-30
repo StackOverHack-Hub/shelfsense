@@ -38,7 +38,7 @@ The confidence field is a binary commit gate. It is not a calibrated probability
 
 The former dev score was 44.3. The conservative policy gives up earliness to reduce wrong commits. Public-dev earliness is now 1.7%, compared with 7.4% before this change. Final accuracy remains 1.000. The dev score gate is now 40.8, with full accuracy and zero wrong commits required.
 
-These datasets have been used during development. The former unseen-word set now tests vocabulary regression. Its aliases are in the language pack, so its 1.000 accuracy is not evidence of understanding every new word. The generated holdout set has also informed fixes. See `submission/benchmark_results.json` for all modes, speech-style requests and mock-fallback results.
+These datasets have been used during development. The former unseen-word set now tests vocabulary regression. Its aliases are in the language pack, so its 1.000 accuracy is not evidence of understanding every new word. The generated holdout set has also informed fixes. Use the benchmark command above to save all modes, speech-style requests and mock-fallback results to a local file. The `submission/` folder is excluded from Git.
 
 ## Unfamiliar words
 

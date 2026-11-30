@@ -22,7 +22,7 @@ Date: 30 November 2026.
 | electronics | 300 | 1.000 | 0 | 40.79 |
 | dev-without-punctuation | 300 | 1.000 | 0 | 40.95 |
 
-The complete matrix has 60 configurations: six datasets, five mode names, and offline or mock fallback. All 24,000 request executions have accuracy 1.000 and zero wrong commits. These are repeated local cases across configurations, not 24,000 independent hidden cases. Results are in `submission/benchmark_results.json`.
+The complete matrix has 60 configurations: six datasets, five mode names, and offline or mock fallback. All 24,000 request executions have accuracy 1.000 and zero wrong commits. These are repeated local cases across configurations, not 24,000 independent hidden cases. To save the matrix locally, run `python3 tools/benchmark.py --all-modes --mock --out submission/benchmark_results.json`. The `submission/` folder is excluded from Git.
 
 The old public-dev score was 44.3, with 7.4% earliness. It is now 40.9, with 1.7% earliness. This is a deliberate safety trade-off. The score floor changed from 44.2 to 40.8. The accuracy floor increased from 0.99 to 1.0. Holdout and electronics tests no longer allow one wrong commit.
 
@@ -30,7 +30,7 @@ The former unseen-word dataset is now a vocabulary regression set. Its aliases h
 
 ## Additional generated cases
 
-A separate 1,000-request run used seed 20261130. It reached accuracy 0.999 with zero wrong commits. The remaining case says “in grey blue denim jeans” but labels the target as grey. The parser takes the later colour, blue. No blue item meets the other hard filters, so it returns no match. The conflicting input and label remain visible in `submission/fresh_benchmark_results.json`. No label or generator was changed to hide this result.
+A separate 1,000-request run used seed 20261130. It reached accuracy 0.999 with zero wrong commits. The remaining case says “in grey blue denim jeans” but labels the target as grey. The parser takes the later colour, blue. No blue item meets the other hard filters, so it returns no match. No label or generator was changed to hide this result.
 
 ## Checks
 

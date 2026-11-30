@@ -38,7 +38,6 @@ function restarts.
 - `tools/build_profile.py`, `tools/evaluate_catalogue.py`: onboard and score any shop's catalogue
 - `tests/`: 73 tests (parser, commit policy, final choice, Rezolve resilience, API, score floors, and serverless session recovery), stress, holdout and unseen-product-word sets, and a second (electronics) catalogue
 - `tools/rezolve_setup.py`: uploads the catalogue to Rezolve Labs once you have an API key
-- [`submission/`](submission/README.md): Round 1 package (abstract, architecture note, dev outputs, video script)
 - [`docs/PROJECT_BRIEF.md`](docs/PROJECT_BRIEF.md): research, challenge comparison and plan
 - `starter_kit/`: the organisers' starter kits for both challenges
 
@@ -48,7 +47,7 @@ Rezolve Labs semantic search is the fallback for requests the parser can't pin d
 
 The conservative policy trades earliness for reliability. Its public-dev score is 40.9, down from 44.3. Holdout and electronics tests now require zero wrong commits. Final selection keeps hard constraints: an impossible budget returns no match. The vocabulary regression set improved from 83.7% to 100% after expanding the language pack; it is no longer an unseen test.
 
-See [agent behavior](agent/README.md) and [benchmark results](submission/benchmark_results.json).
+See [agent behavior](agent/README.md) and [benchmark results](docs/VALIDATION.md#benchmark-results).
 
 ## Production readiness
 
