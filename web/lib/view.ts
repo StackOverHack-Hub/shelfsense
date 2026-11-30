@@ -21,6 +21,7 @@ export interface View {
   when: string; // human-readable earliness summary
   final: string; // post-finish confirmation summary
   finalWarn: boolean; // true when a late word changed the committed answer
+  guess: boolean; // final answer with no filter recognised: a best guess, not a match
   searches: number;
   candidates: number | null;
   leading: string | null; // latest leading product ID supplied by the API
@@ -49,6 +50,7 @@ export const emptyView: View = {
   when: "",
   final: "",
   finalWarn: false,
+  guess: false,
   searches: 0,
   candidates: null,
   leading: null,
@@ -174,6 +176,7 @@ export function reduce(v: View, a: Action): View {
       let { card, commitAt, when } = v;
       let final: string;
       let finalWarn = false;
+      let guess = false;
       const committedCard = out.committed ?? v.committedCard;
 
       if (out.committed && out.final && out.committed.id === out.final.id) {
@@ -186,11 +189,14 @@ export function reduce(v: View, a: Action): View {
         if (!out.committed) {
           commitAt = total;
         }
-        when = out.committed ? "updated after late correction" : "confirmed at end of request";
+        guess = !out.committed && Object.keys(v.steps.at(-1)?.filters ?? {}).length === 0;
+        when = out.committed ? "updated after late correction" : guess ? "nothing recognised" : "confirmed at end of request";
         final = out.committed
           ? "The final answer differs from the early commit (a late correction changed the match)."
-          : "The agent waited until the final word so no late detail could change the choice.";
-        finalWarn = !!out.committed;
+          : guess
+            ? "No brand, category, colour, size or budget was recognised, so this is only a best guess."
+            : "The agent waited until the final word so no late detail could change the choice.";
+        finalWarn = !!out.committed || guess;
       } else {
         final = "No product in this catalogue matched all requested filters.";
       }
@@ -210,6 +216,7 @@ export function reduce(v: View, a: Action): View {
         when,
         final,
         finalWarn,
+        guess,
         finished: true,
         earlyShare: out.early_share ?? 0,
         changedAfterCommit: !!out.changed_after_commit,

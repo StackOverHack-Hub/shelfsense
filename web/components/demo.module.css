@@ -1047,6 +1047,11 @@
   text-transform: uppercase;
 }
 
+.badgeGuess {
+  composes: badgeCommit;
+  background-color: var(--warning);
+}
+
 .badgeEvaluating {
   display: inline-flex;
   align-items: center;

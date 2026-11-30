@@ -94,7 +94,7 @@ export default function Demo() {
       })
       .catch((e) => {
         setApiStatus("error");
-        hint(`Cannot reach the ShelfSense API: ${message(e)}`, true);
+        hint(`ShelfSense API: ${message(e)}`, true);
       });
 
     return () => {

@@ -483,8 +483,10 @@ export function ProductDiscovery({
     return (
       <section className={cx(s.leadingCard, s.leadingCardActive)} aria-label="Leading product recommendation">
         <div className={s.cardHeaderRow}>
-          <span className={s.badgeCommit}>
-            {commitAt !== null && !finished
+          <span className={view.guess ? s.badgeGuess : s.badgeCommit}>
+            {view.guess
+              ? "Best guess"
+              : commitAt !== null && !finished
               ? `Committed · Word ${commitAt}`
               : finished && !changedAfterCommit
                 ? `Confirmed · Word ${commitAt}`

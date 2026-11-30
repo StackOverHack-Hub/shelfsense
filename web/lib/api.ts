@@ -87,9 +87,17 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+function askForKey(): string {
+  try {
+    return window.prompt("This ShelfSense service needs an API key:")?.trim() ?? "";
+  } catch {
+    return ""; // prompts blocked (embedded page): the 401 message says how to pass the key
+  }
+}
+
+async function call<T>(method: string, path: string, body?: unknown, typedKey?: string): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const key = readKey();
+  const key = typedKey || readKey();
   if (key) headers["X-API-Key"] = key;
   const r = await fetch(BASE + path, {
     method,
@@ -97,17 +105,18 @@ async function call<T>(method: string, path: string, body?: unknown, retried = f
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && !retried && typeof window !== "undefined") {
-    const k = window.prompt("This ShelfSense service needs an API key:");
+  if (r.status === 401 && typedKey === undefined && typeof window !== "undefined") {
+    const k = askForKey();
     if (k) {
       try {
-        window.localStorage.setItem(KEY_STORE, k.trim());
+        window.localStorage.setItem(KEY_STORE, k);
       } catch {
         /* storage blocked: the key is used for this call only */
       }
-      return call<T>(method, path, body, true);
+      return call<T>(method, path, body, k);
     }
   }
+  if (r.status === 401) throw new ApiError("this service needs an API key: open the page as /?key=<your key>", 401, data.request_id);
   if (!r.ok) throw new ApiError(data.error || r.statusText, r.status, data.request_id);
   return data as T;
 }
